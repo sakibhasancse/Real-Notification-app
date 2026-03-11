@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package notification.v1;
+
+option go_package = "github.com/notification-system/proto/notification/v1;notificationv1";
+
+// Channel represents the delivery channel for a notification.
+enum Channel {
+  CHANNEL_UNSPECIFIED = 0;
+  CHANNEL_EMAIL = 1;
+  CHANNEL_SMS = 2;
+  CHANNEL_PUSH = 3;
+}
+
+// Status represents the delivery status of a notification.
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  STATUS_PENDING = 1;
+  STATUS_SENT = 2;
+  STATUS_FAILED = 3;
+  STATUS_DELIVERED = 4;
+}
+
+// Priority represents the urgency of a notification.
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_LOW = 1;
+  PRIORITY_NORMAL = 2;
+  PRIORITY_HIGH = 3;
+  PRIORITY_CRITICAL = 4;
+}
+
+// SendNotificationRequest is the request to send a notification through a channel.
+message SendNotificationRequest {
+  string notification_id = 1;
+  string user_id = 2;
+  string title = 3;
+  string message = 4;
+  Channel channel = 5;
+  Priority priority = 6;
+  map<string, string> metadata = 7;
+  string recipient_email = 8;
+  string recipient_phone = 9;
+}
+
+// SendNotificationResponse is the response after attempting to send a notification.
+message SendNotificationResponse {
+  bool success = 1;
+  string message_id = 2;
+  Status status = 3;
+  string error_message = 4;
+}
+
+// NotificationChannelService defines the gRPC interface for channel delivery services.
+service NotificationChannelService {
+  rpc SendNotification(SendNotificationRequest) returns (SendNotificationResponse);
+  rpc SendBatchNotification(SendBatchRequest) returns (SendBatchResponse);
+}
+
+// SendBatchRequest holds multiple notification requests.
+message SendBatchRequest {
+  repeated SendNotificationRequest notifications = 1;
+}
+
+// SendBatchResponse holds responses for batch operations.
+message SendBatchResponse {
+  repeated SendNotificationResponse results = 1;
+  int32 total_sent = 2;
+  int32 total_failed = 3;
+}

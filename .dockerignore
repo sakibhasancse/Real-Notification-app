@@ -1,0 +1,37 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+
+# Go workspace (breaks individual service builds)
+go.work
+go.work.sum
+
+# Dependencies
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build
+*.test
+*.out
+coverage.txt
+
+# Docker
+docker-compose.override.yml
+
+# Misc
+.env
+*.log
+tmp/

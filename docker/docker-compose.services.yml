@@ -1,0 +1,131 @@
+version: '3.8'
+
+# ─────────────── Application Services ───────────────
+# These services change frequently during development.
+#
+# Usage:
+#   1. Start infrastructure first:
+#        docker-compose up -d
+#   2. Then start app services:
+#        docker-compose -f docker-compose.services.yml up --build -d
+#   3. Rebuild a single service after changes:
+#        docker-compose -f docker-compose.services.yml up --build -d api-service
+
+services:
+  api-service:
+    build:
+      context: ..
+      dockerfile: api-service/Dockerfile
+    ports:
+      - "18080:8080"
+    environment:
+      SERVER_PORT: "8080"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: notification
+      DB_PASSWORD: notification
+      DB_NAME: notification_db
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
+      JWT_SECRET: notification-system-secret-key
+      LOG_FORMAT: json
+    depends_on:
+      - email-service
+      - sms-service
+      - push-service
+    restart: on-failure
+    networks:
+      - notification-net
+
+  worker-service:
+    build:
+      context: ..
+      dockerfile: worker-service/Dockerfile
+    ports:
+      - "19090:9090"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: notification
+      DB_PASSWORD: notification
+      DB_NAME: notification_db
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
+      GRPC_EMAIL_ADDR: email-service:50051
+      GRPC_SMS_ADDR: sms-service:50052
+      GRPC_PUSH_ADDR: push-service:50053
+      LOG_FORMAT: json
+    depends_on:
+      - email-service
+      - sms-service
+      - push-service
+    restart: on-failure
+    networks:
+      - notification-net
+
+  websocket-gateway:
+    build:
+      context: ..
+      dockerfile: websocket-gateway/Dockerfile
+    ports:
+      - "18083:8083"
+    environment:
+      SERVER_PORT: "8083"
+      REDIS_ADDR: redis:6379
+      JWT_SECRET: notification-system-secret-key
+      LOG_FORMAT: json
+    restart: on-failure
+    networks:
+      - notification-net
+
+  email-service:
+    build:
+      context: ..
+      dockerfile: email-service/Dockerfile
+    ports:
+      - "15051:50051"
+      - "19091:9091"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: notification
+      DB_PASSWORD: notification
+      DB_NAME: notification_db
+      GRPC_PORT: "50051"
+      LOG_FORMAT: json
+    restart: on-failure
+    networks:
+      - notification-net
+
+  sms-service:
+    build:
+      context: ..
+      dockerfile: sms-service/Dockerfile
+    ports:
+      - "15052:50052"
+      - "19095:9092"
+    environment:
+      GRPC_PORT: "50052"
+      LOG_FORMAT: json
+    restart: on-failure
+    networks:
+      - notification-net
+
+  push-service:
+    build:
+      context: ..
+      dockerfile: push-service/Dockerfile
+    ports:
+      - "15053:50053"
+      - "19093:9093"
+    environment:
+      REDIS_ADDR: redis:6379
+      GRPC_PORT: "50053"
+      LOG_FORMAT: json
+    restart: on-failure
+    networks:
+      - notification-net
+
+networks:
+  notification-net:
+    external: true

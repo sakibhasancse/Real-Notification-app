@@ -1,0 +1,28 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notification-config
+  namespace: notification-system
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: notification
+  DB_NAME: notification_db
+  DB_SSL_MODE: disable
+  REDIS_ADDR: redis:6379
+  KAFKA_BROKERS: kafka:9092
+  GRPC_EMAIL_ADDR: email-service:50051
+  GRPC_SMS_ADDR: sms-service:50052
+  GRPC_PUSH_ADDR: push-service:50053
+  LOG_FORMAT: json
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: notification-secrets
+  namespace: notification-system
+type: Opaque
+stringData:
+  DB_PASSWORD: notification
+  JWT_SECRET: notification-system-secret-key-change-in-production

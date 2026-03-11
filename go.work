@@ -1,0 +1,12 @@
+go 1.23
+
+use (
+	./shared
+	./proto
+	./api-service
+	./worker-service
+	./websocket-gateway
+	./email-service
+	./sms-service
+	./push-service
+)
