@@ -17,6 +17,8 @@ import { ApiKeys } from './pages/ApiKeys';
 import { Settings as SettingsPage } from './pages/Settings';
 import { UserManagement } from './pages/UserManagement';
 import { Documentation } from './pages/Documentation';
+import { Providers } from './pages/Providers';
+import { ProviderDetail } from './pages/ProviderDetail';
 
 export default function App() {
   return (
@@ -40,6 +42,8 @@ export default function App() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/users" element={<UserManagement />} />
               <Route path="/docs" element={<Documentation />} />
+              <Route path="/providers" element={<Providers />} />
+              <Route path="/providers/:id" element={<ProviderDetail />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

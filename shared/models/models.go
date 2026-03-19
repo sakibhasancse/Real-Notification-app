@@ -322,3 +322,87 @@ type TraceSummary struct {
 	Spans     int       `json:"span_count"`
 	HasErrors bool      `json:"has_errors"`
 }
+
+// ─────────────────────────────────────────────
+// PROVIDER CONFIGURATION ENTITIES
+// ─────────────────────────────────────────────
+
+// ProviderConfig represents a configured notification provider for a channel.
+type ProviderConfig struct {
+	ID                   string     `json:"id" db:"id"`
+	AccountID            *string    `json:"account_id,omitempty" db:"account_id"` // null = global/system provider
+	Channel              string     `json:"channel" db:"channel"`                // email | sms | push
+	ProviderType         string     `json:"provider_type" db:"provider_type"`    // smtp | ses | sendgrid | twilio | messagebird | fcm | apns
+	Name                 string     `json:"name" db:"name"`
+	Credentials          map[string]string `json:"credentials,omitempty"`        // decrypted & masked for UI (never raw)
+	CredentialsEncrypted string     `json:"-" db:"credentials_encrypted"`       // AES-256-GCM blob, never sent to UI
+	IsEnabled            bool       `json:"is_enabled" db:"is_enabled"`
+	IsDefault            bool       `json:"is_default" db:"is_default"`
+	Environment          string     `json:"environment" db:"environment"`        // development | staging | production
+	RateLimitPerMin      int        `json:"rate_limit_per_min" db:"rate_limit_per_min"`
+	MaxRetries           int        `json:"max_retries" db:"max_retries"`
+	RetryStrategy        string     `json:"retry_strategy" db:"retry_strategy"`  // linear | exponential | fixed
+	FallbackOrder        int        `json:"fallback_order" db:"fallback_order"`
+	Status               string     `json:"status" db:"status"`                 // active | inactive | error | unknown
+	LastCheckedAt        *time.Time `json:"last_checked_at,omitempty" db:"last_checked_at"`
+	LastError            *string    `json:"last_error,omitempty" db:"last_error"`
+	CreatedAt            time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at" db:"updated_at"`
+	// Health summary (joined)
+	Health               *ProviderHealthStatus `json:"health,omitempty"`
+}
+
+// ProviderAuditLog is an immutable record of every change to a provider config.
+type ProviderAuditLog struct {
+	ID         string                 `json:"id" db:"id"`
+	ProviderID *string                `json:"provider_id,omitempty" db:"provider_id"`
+	AccountID  *string                `json:"account_id,omitempty" db:"account_id"`
+	ChangedBy  string                 `json:"changed_by" db:"changed_by"` // email of actor
+	Action     string                 `json:"action" db:"action"`         // created | updated | deleted | enabled | disabled | tested | rotated
+	Diff       map[string]interface{} `json:"diff,omitempty" db:"diff"`   // {field: {old, new}}
+	CreatedAt  time.Time              `json:"created_at" db:"created_at"`
+}
+
+// ProviderHealthStatus tracks live health data for a provider.
+type ProviderHealthStatus struct {
+	ID               string     `json:"id" db:"id"`
+	ProviderID       string     `json:"provider_id" db:"provider_id"`
+	Status           string     `json:"status" db:"status"` // active | error | unknown
+	LastSuccessAt    *time.Time `json:"last_success_at,omitempty" db:"last_success_at"`
+	LastFailureAt    *time.Time `json:"last_failure_at,omitempty" db:"last_failure_at"`
+	LastError        *string    `json:"last_error,omitempty" db:"last_error"`
+	SuccessCount24h  int        `json:"success_count_24h" db:"success_count_24h"`
+	FailureCount24h  int        `json:"failure_count_24h" db:"failure_count_24h"`
+	UpdatedAt        time.Time  `json:"updated_at" db:"updated_at"`
+}
+
+// TestProviderRequest is the payload for testing a provider.
+type TestProviderRequest struct {
+	To      string            `json:"to"`       // email address, phone number, or FCM token
+	Subject string            `json:"subject,omitempty"`
+	Message string            `json:"message"`
+	Payload map[string]string `json:"payload,omitempty"` // custom k/v for push
+}
+
+// TestProviderResponse is the result of a provider test.
+type TestProviderResponse struct {
+	Success    bool   `json:"success"`
+	LatencyMs  int64  `json:"latency_ms"`
+	Message    string `json:"message"`
+	ProviderID string `json:"provider_id"`
+	Error      string `json:"error,omitempty"`
+}
+
+// FallbackChainEntry represents one provider's position in a fallback chain.
+type FallbackChainEntry struct {
+	ProviderID    string `json:"provider_id"`
+	ProviderName  string `json:"provider_name"`
+	ProviderType  string `json:"provider_type"`
+	FallbackOrder int    `json:"fallback_order"`
+	IsEnabled     bool   `json:"is_enabled"`
+}
+
+// UpdateFallbackChainRequest sets the ordered list of provider IDs for a channel fallback chain.
+type UpdateFallbackChainRequest struct {
+	ProviderIDs []string `json:"provider_ids"` // ordered: index 0 = primary
+}

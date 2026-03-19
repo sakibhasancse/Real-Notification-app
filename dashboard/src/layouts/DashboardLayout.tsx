@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Send, Settings, BookOpen, Users, Key,
-  Menu, X, LogOut, ChevronDown
+  Menu, X, LogOut, ChevronDown, Plug,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useAuth } from '../contexts/AuthContext';
@@ -20,6 +20,7 @@ export function DashboardLayout() {
     { to: '/templates', label: 'Templates', icon: <BookOpen className="w-5 h-5" />, role: 'all' },
     { to: '/tenants', label: 'Applications', icon: <Users className="w-5 h-5" />, role: 'all' },
     { to: '/apikeys', label: 'API Keys', icon: <Key className="w-5 h-5" />, role: 'all' },
+    { to: '/providers', label: 'Providers', icon: <Plug className="w-5 h-5" />, role: 'all' },
     { to: '/users', label: 'Users', icon: <Users className="w-5 h-5" />, role: 'ADMIN' },
     { to: '/settings', label: 'Settings', icon: <Settings className="w-5 h-5" />, role: 'all' },
     { to: '/docs', label: 'Documentation', icon: <BookOpen className="w-5 h-5" />, role: 'all' },

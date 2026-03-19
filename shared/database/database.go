@@ -282,6 +282,56 @@ func (db *DB) RunMigrations(ctx context.Context) error {
 		`INSERT INTO applications (id, account_id, name, description)
 		 VALUES ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000010', 'Demo App', 'Default demo tenant application')
 		 ON CONFLICT (id) DO NOTHING`,
+
+		// ── Provider Configuration Tables ──
+		`CREATE TABLE IF NOT EXISTS provider_configs (
+			id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			account_id            UUID            REFERENCES accounts(id) ON DELETE CASCADE,
+			channel               VARCHAR(20)     NOT NULL,
+			provider_type         VARCHAR(50)     NOT NULL,
+			name                  VARCHAR(255)    NOT NULL,
+			credentials_encrypted TEXT            NOT NULL DEFAULT '',
+			is_enabled            BOOLEAN         NOT NULL DEFAULT TRUE,
+			is_default            BOOLEAN         NOT NULL DEFAULT FALSE,
+			environment           VARCHAR(20)     NOT NULL DEFAULT 'production',
+			rate_limit_per_min    INTEGER         NOT NULL DEFAULT 1000,
+			max_retries           INTEGER         NOT NULL DEFAULT 3,
+			retry_strategy        VARCHAR(20)     NOT NULL DEFAULT 'exponential',
+			fallback_order        INTEGER         NOT NULL DEFAULT 0,
+			status                VARCHAR(20)     NOT NULL DEFAULT 'inactive',
+			last_checked_at       TIMESTAMPTZ,
+			last_error            TEXT,
+			created_at            TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+			updated_at            TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS provider_audit_logs (
+			id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			provider_id   UUID            REFERENCES provider_configs(id) ON DELETE SET NULL,
+			account_id    UUID            REFERENCES accounts(id) ON DELETE CASCADE,
+			changed_by    VARCHAR(255)    NOT NULL,
+			action        VARCHAR(50)     NOT NULL,
+			diff          JSONB,
+			created_at    TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS provider_health_status (
+			id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			provider_id         UUID            NOT NULL REFERENCES provider_configs(id) ON DELETE CASCADE,
+			status              VARCHAR(20)     NOT NULL DEFAULT 'unknown',
+			last_success_at     TIMESTAMPTZ,
+			last_failure_at     TIMESTAMPTZ,
+			last_error          TEXT,
+			success_count_24h   INTEGER         NOT NULL DEFAULT 0,
+			failure_count_24h   INTEGER         NOT NULL DEFAULT 0,
+			updated_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+			UNIQUE(provider_id)
+		)`,
+		// Provider indexes
+		`CREATE INDEX IF NOT EXISTS idx_provider_configs_account_id   ON provider_configs(account_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_provider_configs_channel       ON provider_configs(channel)`,
+		`CREATE INDEX IF NOT EXISTS idx_provider_configs_acct_channel  ON provider_configs(account_id, channel)`,
+		`CREATE INDEX IF NOT EXISTS idx_provider_audit_provider_id     ON provider_audit_logs(provider_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_provider_audit_account_id      ON provider_audit_logs(account_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_provider_audit_created_at      ON provider_audit_logs(created_at DESC)`,
 	}
 
 	for i, m := range migrations {

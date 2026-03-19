@@ -103,6 +103,23 @@ func main() {
 
 	api.Get("/stats/summary", h.GetStatsSummary)
 
+	// Provider Configuration routes
+	api.Get("/providers/audit", h.ListAllProviderAuditLogs)        // must be before /:id
+	api.Get("/providers", h.ListProviders)
+	api.Post("/providers", h.CreateProvider)
+	api.Get("/providers/:id", h.GetProvider)
+	api.Put("/providers/:id", h.UpdateProvider)
+	api.Delete("/providers/:id", h.DeleteProvider)
+	api.Patch("/providers/:id/toggle", h.ToggleProvider)
+	api.Patch("/providers/:id/set-default", h.SetDefaultProvider)
+	api.Post("/providers/:id/test", h.TestProvider)
+	api.Get("/providers/:id/health", h.GetProviderHealth)
+	api.Get("/providers/:id/audit", h.ListProviderAuditLogs)
+
+	// Fallback chain routes
+	api.Get("/channels/:channel/fallback", h.GetFallbackChain)
+	api.Put("/channels/:channel/fallback", h.UpdateFallbackChain)
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
