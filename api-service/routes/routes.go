@@ -5,6 +5,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/notification-system/shared/config"
+	"github.com/notification-system/shared/database"
 	"github.com/notification-system/shared/logger"
 	"github.com/notification-system/shared/middleware"
 
@@ -12,25 +13,28 @@ import (
 )
 
 // Setup configures all routes for the API service.
-func Setup(app *fiber.App, h *handlers.Handler, cfg *config.Config, log *logger.Logger) {
+func Setup(app *fiber.App, h *handlers.Handler, db *database.DB, cfg *config.Config, log *logger.Logger) {
 	api := app.Group("/api/v1")
 
-	// Public routes
+	// Public routes (no auth needed)
 	api.Post("/auth/token", h.GenerateToken)
 
-	// Rate limiter for API routes
-	api.Use(middleware.RateLimiter(100, 1*time.Minute))
+	// Rate limiter
+	api.Use(middleware.RateLimiter(1000, 1*time.Minute))
 
-	// Protected routes
-	protected := api.Group("", middleware.JWTAuth(cfg.JWT.Secret, log))
+	// API-key authenticated routes (primary path for SDK clients)
+	apiKeyRoutes := api.Group("", middleware.APIKeyAuth(db.Pool))
+	apiKeyRoutes.Post("/notifications", h.CreateNotification)
+	apiKeyRoutes.Post("/notifications/batch", h.BatchCreateNotifications)
+	apiKeyRoutes.Get("/notifications/:id", h.GetNotification)
+	apiKeyRoutes.Get("/notifications", h.ListNotifications)
+	apiKeyRoutes.Post("/users", h.CreateUser)
+	apiKeyRoutes.Get("/users/:id/preferences", h.GetUserPreferences)
+	apiKeyRoutes.Put("/users/:id/preferences", h.UpdateUserPreferences)
 
-	// Notification routes
-	protected.Post("/notifications", h.CreateNotification)
-	protected.Post("/notifications/batch", h.BatchCreateNotifications)
-	protected.Get("/notifications/:id", h.GetNotification)
-	protected.Get("/notifications", h.ListNotifications)
-
-	// User preference routes
-	protected.Get("/users/:id/preferences", h.GetUserPreferences)
-	protected.Put("/users/:id/preferences", h.UpdateUserPreferences)
+	// In-App inbox (JWT for end-user access)
+	jwtRoutes := api.Group("", middleware.JWTAuth(cfg.JWT.Secret, log))
+	jwtRoutes.Get("/inapp/messages", h.ListInAppMessages)
+	jwtRoutes.Patch("/inapp/messages/:id/read", h.MarkInAppRead)
+	jwtRoutes.Post("/inapp/messages/read-all", h.MarkAllInAppRead)
 }

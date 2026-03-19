@@ -94,7 +94,7 @@ func main() {
 	h := handlers.New(db, redisClient, producer, cfg, log)
 
 	// Setup routes
-	routes.Setup(app, h, cfg, log)
+	routes.Setup(app, h, db, cfg, log)
 
 	// Graceful shutdown
 	quit := make(chan os.Signal, 1)

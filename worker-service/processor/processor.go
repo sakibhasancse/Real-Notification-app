@@ -18,7 +18,28 @@ import (
 	"github.com/notification-system/shared/middleware"
 	"github.com/notification-system/shared/models"
 	sharedRedis "github.com/notification-system/shared/redis"
+
+	"github.com/google/uuid"
 )
+
+const (
+	// Redis pub/sub channel pattern for WebSocket delivery
+	redisPushChannelPrefix = "ws:user:"
+)
+
+// PushMessage is the shape published to Redis for WebSocket gateway.
+type PushMessage struct {
+	NotificationID string            `json:"notification_id"`
+	UserID         string            `json:"user_id"`
+	AccountID      string            `json:"account_id"`
+	ApplicationID  string            `json:"application_id"`
+	Title          string            `json:"title"`
+	Message        string            `json:"message"`
+	Priority       string            `json:"priority"`
+	Channel        string            `json:"channel"`
+	Metadata       map[string]string `json:"metadata,omitempty"`
+	Timestamp      time.Time         `json:"timestamp"`
+}
 
 // Processor handles notification processing with retry logic.
 type Processor struct {
@@ -93,14 +114,24 @@ func (p *Processor) Close() {
 	}
 }
 
-// ProcessNotification processes a single notification event.
+// ProcessNotification processes a single notification event for one channel.
 func (p *Processor) ProcessNotification(ctx context.Context, event kafka.NotificationEvent) error {
 	log := p.log.WithNotificationID(event.ID).WithUserID(event.UserID)
+
+	// Handle WebSocket channel directly via Redis pub/sub
+	if event.Channel == models.ChannelWebSocket || event.Channel == "websocket" {
+		return p.handleWebSocketChannel(ctx, event)
+	}
+
+	// Handle in-app channel — store in DB and publish to Redis
+	if event.Channel == models.ChannelInApp || event.Channel == "inapp" {
+		return p.handleInAppChannel(ctx, event)
+	}
 
 	// Check if scheduled for later
 	if event.ScheduledAt != nil && event.ScheduledAt.After(time.Now()) {
 		log.Info().Time("scheduled_at", *event.ScheduledAt).Msg("notification scheduled for later, re-queuing")
-		return p.producer.Publish(ctx, event)
+		return p.producer.PublishToTopic(ctx, kafka.TopicForChannel(event.Channel), event)
 	}
 
 	// Update status to processing
@@ -112,7 +143,7 @@ func (p *Processor) ProcessNotification(ctx context.Context, event kafka.Notific
 	// Get user info for delivery
 	var email, phone string
 	err := p.db.Pool.QueryRow(ctx,
-		`SELECT email, COALESCE(phone, '') FROM users WHERE id = $1`, event.UserID,
+		`SELECT COALESCE(email, ''), COALESCE(phone, '') FROM users WHERE id = $1`, event.UserID,
 	).Scan(&email, &phone)
 	if err != nil {
 		log.Error().Err(err).Msg("user not found")
@@ -120,68 +151,122 @@ func (p *Processor) ProcessNotification(ctx context.Context, event kafka.Notific
 		return nil
 	}
 
-	// Get enabled channels from user preferences (with cache)
-	enabledChannels := p.getEnabledChannels(ctx, event.UserID, event.Channels)
+	start := time.Now()
+	err = p.sendToChannelWithRetry(ctx, event, email, phone, log)
+	duration := time.Since(start).Seconds()
+	middleware.NotificationProcessingDuration.WithLabelValues(event.Channel).Observe(duration)
 
-	allSuccess := true
-	for _, channel := range enabledChannels {
-		start := time.Now()
-
-		err := p.sendToChannel(ctx, event, channel, email, phone)
-		duration := time.Since(start).Seconds()
-
-		middleware.NotificationProcessingDuration.WithLabelValues(channel).Observe(duration)
-
-		if err != nil {
-			allSuccess = false
-			log.WithChannel(channel).Error().Err(err).Msg("channel delivery failed")
-
-			// Retry with exponential backoff
-			if event.Attempt < p.cfg.Kafka.MaxRetries {
-				event.Attempt++
-				delay := time.Duration(math.Pow(2, float64(event.Attempt))) * p.cfg.Kafka.RetryBaseDelay
-				log.Info().Int("attempt", event.Attempt).Dur("delay", delay).Msg("scheduling retry")
-
-				time.Sleep(delay)
-
-				if retryErr := p.sendToChannel(ctx, event, channel, email, phone); retryErr != nil {
-					// Update channel status to failed
-					p.updateChannelStatus(ctx, event.ID, channel, models.StatusFailed, retryErr.Error(), event.Attempt)
-					middleware.NotificationsProcessed.WithLabelValues(channel, "failed").Inc()
-
-					if event.Attempt >= p.cfg.Kafka.MaxRetries {
-						p.producer.PublishToDLQ(ctx, event, fmt.Sprintf("channel %s: %s", channel, retryErr.Error()))
-					}
-				} else {
-					p.updateChannelStatus(ctx, event.ID, channel, models.StatusSent, "", event.Attempt)
-					middleware.NotificationsProcessed.WithLabelValues(channel, "success").Inc()
-				}
-			} else {
-				p.updateChannelStatus(ctx, event.ID, channel, models.StatusFailed, err.Error(), event.Attempt)
-				middleware.NotificationsProcessed.WithLabelValues(channel, "failed").Inc()
-				p.producer.PublishToDLQ(ctx, event, fmt.Sprintf("max retries exceeded for channel %s", channel))
-			}
-		} else {
-			p.updateChannelStatus(ctx, event.ID, channel, models.StatusSent, "", event.Attempt)
-			middleware.NotificationsProcessed.WithLabelValues(channel, "success").Inc()
-			log.WithChannel(channel).Info().Dur("duration_ms", time.Duration(duration*1000)*time.Millisecond).Msg("channel delivery succeeded")
+	if err != nil {
+		p.updateChannelStatus(ctx, event.ID, event.Channel, models.StatusFailed, err.Error(), event.Attempt)
+		middleware.NotificationsProcessed.WithLabelValues(event.Channel, "failed").Inc()
+		// Publish to DLQ if max attempts reached
+		if event.Attempt >= event.MaxAttempts {
+			p.producer.PublishToDLQ(ctx, event, err.Error())
 		}
+		p.db.Pool.Exec(ctx, `UPDATE notifications SET status = $1, updated_at = NOW() WHERE id = $2`, models.StatusFailed, event.ID)
+		return nil
 	}
 
-	// Update overall notification status
-	finalStatus := models.StatusSent
-	if !allSuccess {
-		finalStatus = models.StatusFailed
-	}
-	p.db.Pool.Exec(ctx,
-		`UPDATE notifications SET status = $1, updated_at = NOW() WHERE id = $2`,
-		finalStatus, event.ID,
-	)
+	p.updateChannelStatus(ctx, event.ID, event.Channel, models.StatusSent, "", event.Attempt)
+	middleware.NotificationsProcessed.WithLabelValues(event.Channel, "success").Inc()
+	p.db.Pool.Exec(ctx, `UPDATE notifications SET status = $1, updated_at = NOW() WHERE id = $2`, models.StatusSent, event.ID)
+
+	// After successful delivery, push real-time notification to WebSocket clients
+	p.publishToRedisForWebSocket(ctx, event)
+
+	log.WithChannel(event.Channel).Info().
+		Dur("duration_ms", time.Duration(duration*1000)*time.Millisecond).
+		Msg("channel delivery succeeded")
 
 	return nil
 }
 
-func (p *Processor) sendToChannel(ctx context.Context, event kafka.NotificationEvent, channel, email, phone string) error {
+// handleWebSocketChannel publishes to Redis pub/sub for live delivery.
+func (p *Processor) handleWebSocketChannel(ctx context.Context, event kafka.NotificationEvent) error {
+	p.publishToRedisForWebSocket(ctx, event)
+	p.updateChannelStatus(ctx, event.ID, "websocket", models.StatusSent, "", 0)
+	return nil
+}
+
+// handleInAppChannel stores the notification in inapp_messages and also publishes to Redis.
+func (p *Processor) handleInAppChannel(ctx context.Context, event kafka.NotificationEvent) error {
+	_, err := p.db.Pool.Exec(ctx,
+		`INSERT INTO inapp_messages (id, notification_id, application_id, account_id, user_id, title, message, priority)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		 ON CONFLICT DO NOTHING`,
+		uuid.New().String(), event.ID, event.ApplicationID, event.AccountID,
+		event.UserID, event.Title, event.Message, event.Priority,
+	)
+	if err != nil {
+		p.log.Error().Err(err).Str("notification_id", event.ID).Msg("failed to store inapp message")
+		return err
+	}
+
+	p.updateChannelStatus(ctx, event.ID, "inapp", models.StatusDelivered, "", 0)
+	// Also push real-time to WebSocket so open browser tab gets the badge update
+	p.publishToRedisForWebSocket(ctx, event)
+	return nil
+}
+
+// publishToRedisForWebSocket publishes the notification payload to the user's Redis pub/sub channel.
+func (p *Processor) publishToRedisForWebSocket(ctx context.Context, event kafka.NotificationEvent) {
+	msg := PushMessage{
+		NotificationID: event.ID,
+		UserID:         event.UserID,
+		AccountID:      event.AccountID,
+		ApplicationID:  event.ApplicationID,
+		Title:          event.Title,
+		Message:        event.Message,
+		Priority:       event.Priority,
+		Channel:        event.Channel,
+		Metadata:       event.Metadata,
+		Timestamp:      time.Now().UTC(),
+	}
+	data, err := json.Marshal(msg)
+	if err != nil {
+		p.log.Error().Err(err).Msg("failed to marshal push message")
+		return
+	}
+	channel := redisPushChannelPrefix + event.UserID
+	if err := p.redis.RDB.Publish(ctx, channel, string(data)).Err(); err != nil {
+		p.log.Error().Err(err).Str("redis_channel", channel).Msg("failed to publish to Redis pub/sub")
+	} else {
+		p.log.Debug().Str("redis_channel", channel).Str("notification_id", event.ID).Msg("published to Redis pub/sub")
+	}
+}
+
+func (p *Processor) sendToChannelWithRetry(ctx context.Context, event kafka.NotificationEvent, email, phone string, log *logger.Logger) error {
+	var lastErr error
+
+	for attempt := 0; attempt <= event.MaxAttempts; attempt++ {
+		if attempt > 0 {
+			// Exponential backoff: 30s, 60s, 2min, 4min, 8min
+			base := 30 * time.Second
+			delay := time.Duration(math.Pow(2, float64(attempt-1))) * base
+			if delay > 8*time.Minute {
+				delay = 8 * time.Minute
+			}
+			log.Info().Int("attempt", attempt).Dur("delay", delay).Str("channel", event.Channel).Msg("retrying after backoff")
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+
+		err := p.sendToChannel(ctx, event, email, phone)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		log.Warn().Err(err).Int("attempt", attempt).Str("channel", event.Channel).Msg("delivery attempt failed")
+		event.Attempt = attempt + 1
+	}
+
+	return fmt.Errorf("all %d attempts failed for channel %s: %w", event.MaxAttempts+1, event.Channel, lastErr)
+}
+
+func (p *Processor) sendToChannel(ctx context.Context, event kafka.NotificationEvent, email, phone string) error {
 	req := &notificationv1.SendNotificationRequest{
 		NotificationId: event.ID,
 		UserId:         event.UserID,
@@ -192,7 +277,6 @@ func (p *Processor) sendToChannel(ctx context.Context, event kafka.NotificationE
 		RecipientPhone: phone,
 	}
 
-	// Set priority
 	switch event.Priority {
 	case models.PriorityLow:
 		req.Priority = notificationv1.Priority_PRIORITY_LOW
@@ -207,7 +291,7 @@ func (p *Processor) sendToChannel(ctx context.Context, event kafka.NotificationE
 	var resp *notificationv1.SendNotificationResponse
 	var err error
 
-	switch channel {
+	switch event.Channel {
 	case models.ChannelEmail:
 		req.Channel = notificationv1.Channel_CHANNEL_EMAIL
 		resp, err = p.emailClient.SendNotification(ctx, req)
@@ -218,22 +302,19 @@ func (p *Processor) sendToChannel(ctx context.Context, event kafka.NotificationE
 		req.Channel = notificationv1.Channel_CHANNEL_PUSH
 		resp, err = p.pushClient.SendNotification(ctx, req)
 	default:
-		return fmt.Errorf("unknown channel: %s", channel)
+		return fmt.Errorf("unknown channel: %s", event.Channel)
 	}
 
 	if err != nil {
 		return fmt.Errorf("grpc call failed: %w", err)
 	}
-
 	if !resp.Success {
 		return fmt.Errorf("channel service returned error: %s", resp.ErrorMessage)
 	}
-
 	return nil
 }
 
 func (p *Processor) getEnabledChannels(ctx context.Context, userID string, requestedChannels []string) []string {
-	// Try cache
 	cached, err := p.redis.GetCachedUserPreferences(ctx, userID)
 	if err == nil && cached != "" {
 		var prefs []models.UserPreference
@@ -242,10 +323,7 @@ func (p *Processor) getEnabledChannels(ctx context.Context, userID string, reque
 		}
 	}
 
-	// Query database
-	rows, err := p.db.Pool.Query(ctx,
-		`SELECT channel, enabled FROM user_preferences WHERE user_id = $1`, userID,
-	)
+	rows, err := p.db.Pool.Query(ctx, `SELECT channel, enabled FROM user_preferences WHERE user_id = $1`, userID)
 	if err != nil {
 		return requestedChannels
 	}
@@ -253,15 +331,13 @@ func (p *Processor) getEnabledChannels(ctx context.Context, userID string, reque
 
 	var prefs []models.UserPreference
 	for rows.Next() {
-		var p models.UserPreference
-		rows.Scan(&p.Channel, &p.Enabled)
-		prefs = append(prefs, p)
+		var pref models.UserPreference
+		rows.Scan(&pref.Channel, &pref.Enabled)
+		prefs = append(prefs, pref)
 	}
 
-	// Cache for future use
 	prefsJSON, _ := json.Marshal(prefs)
 	p.redis.CacheUserPreferences(ctx, userID, string(prefsJSON))
-
 	return filterChannels(prefs, requestedChannels)
 }
 
@@ -269,19 +345,16 @@ func filterChannels(prefs []models.UserPreference, requested []string) []string 
 	if len(prefs) == 0 {
 		return requested
 	}
-
 	enabledMap := make(map[string]bool)
 	for _, p := range prefs {
 		enabledMap[p.Channel] = p.Enabled
 	}
-
 	var result []string
 	for _, ch := range requested {
 		if enabled, ok := enabledMap[ch]; !ok || enabled {
 			result = append(result, ch)
 		}
 	}
-
 	if len(result) == 0 {
 		return requested
 	}
@@ -289,11 +362,17 @@ func filterChannels(prefs []models.UserPreference, requested []string) []string 
 }
 
 func (p *Processor) updateChannelStatus(ctx context.Context, notificationID, channel, status, lastError string, attempts int) {
+	errStr := &lastError
+	if lastError == "" {
+		errStr = nil
+	}
 	_, err := p.db.Pool.Exec(ctx,
-		`UPDATE notification_channels 
-		 SET status = $1, attempts = $2, last_error = $3, sent_at = CASE WHEN $1 = 'sent' THEN NOW() ELSE sent_at END, updated_at = NOW()
+		`UPDATE notification_channels
+		 SET status = $1, attempts = $2, last_error = $3,
+		     sent_at = CASE WHEN $1 IN ('sent', 'delivered') THEN NOW() ELSE sent_at END,
+		     updated_at = NOW()
 		 WHERE notification_id = $4 AND channel = $5`,
-		status, attempts, lastError, notificationID, channel,
+		status, attempts, errStr, notificationID, channel,
 	)
 	if err != nil {
 		p.log.Error().Err(err).Str("notification_id", notificationID).Str("channel", channel).Msg("failed to update channel status")

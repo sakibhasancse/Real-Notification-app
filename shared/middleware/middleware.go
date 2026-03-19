@@ -96,7 +96,15 @@ func JWTAuth(secret string, log *logger.Logger) fiber.Handler {
 			})
 		}
 
-		c.Locals("user_id", claims["user_id"])
+		// Support both 'sub' (standard) and 'user_id'
+		userID := claims["sub"]
+		if userID == nil {
+			userID = claims["user_id"]
+		}
+
+		c.Locals("user_id", userID)
+		c.Locals("role", claims["role"])
+		c.Locals("account_id", claims["account_id"])
 		c.Locals("claims", claims)
 
 		return c.Next()

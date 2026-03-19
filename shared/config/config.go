@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -14,6 +15,8 @@ type Config struct {
 	Kafka    KafkaConfig
 	GRPC     GRPCConfig
 	JWT      JWTConfig
+	Email    EmailConfig
+	SMS      SMSConfig
 }
 
 // ServerConfig holds HTTP server settings.
@@ -45,6 +48,11 @@ type RedisConfig struct {
 type KafkaConfig struct {
 	Brokers        []string
 	NotifyTopic    string
+	EmailTopic     string
+	SMSTopic       string
+	PushTopic      string
+	WebSocketTopic string
+	InAppTopic     string
 	DLQTopic       string
 	ConsumerGroup  string
 	MaxRetries     int
@@ -63,6 +71,30 @@ type GRPCConfig struct {
 type JWTConfig struct {
 	Secret     string
 	Expiration time.Duration
+}
+
+// EmailConfig holds email provider settings (SMTP/SES).
+type EmailConfig struct {
+	Provider  string // smtp | ses | mailgun
+	FromName  string
+	FromEmail string
+	// SMTP
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	// SES
+	AWSRegion string
+	AWSKey    string
+	AWSSecret string
+}
+
+// SMSConfig holds SMS provider settings.
+type SMSConfig struct {
+	Provider    string // twilio | sns
+	FromNumber  string
+	TwilioSID   string
+	TwilioToken string
 }
 
 // Load returns a Config populated from environment variables with sensible defaults.
@@ -88,12 +120,17 @@ func Load() *Config {
 			DB:       getIntEnv("REDIS_DB", 0),
 		},
 		Kafka: KafkaConfig{
-			Brokers:        []string{getEnv("KAFKA_BROKERS", "localhost:9092")},
+			Brokers:        strings.Split(getEnv("KAFKA_BROKERS", "localhost:9092"), ","),
 			NotifyTopic:    getEnv("KAFKA_NOTIFY_TOPIC", "notifications"),
-			DLQTopic:       getEnv("KAFKA_DLQ_TOPIC", "notifications-dlq"),
+			EmailTopic:     getEnv("KAFKA_EMAIL_TOPIC", "notifications.email"),
+			SMSTopic:       getEnv("KAFKA_SMS_TOPIC", "notifications.sms"),
+			PushTopic:      getEnv("KAFKA_PUSH_TOPIC", "notifications.push"),
+			WebSocketTopic: getEnv("KAFKA_WS_TOPIC", "notifications.websocket"),
+			InAppTopic:     getEnv("KAFKA_INAPP_TOPIC", "notifications.inapp"),
+			DLQTopic:       getEnv("KAFKA_DLQ_TOPIC", "notifications.dlq"),
 			ConsumerGroup:  getEnv("KAFKA_CONSUMER_GROUP", "notification-workers"),
-			MaxRetries:     getIntEnv("KAFKA_MAX_RETRIES", 3),
-			RetryBaseDelay: getDurationEnv("KAFKA_RETRY_BASE_DELAY", 1*time.Second),
+			MaxRetries:     getIntEnv("KAFKA_MAX_RETRIES", 5),
+			RetryBaseDelay: getDurationEnv("KAFKA_RETRY_BASE_DELAY", 30*time.Second),
 		},
 		GRPC: GRPCConfig{
 			EmailServiceAddr: getEnv("GRPC_EMAIL_ADDR", "localhost:50051"),
@@ -104,6 +141,24 @@ func Load() *Config {
 		JWT: JWTConfig{
 			Secret:     getEnv("JWT_SECRET", "notification-system-secret-key-change-in-production"),
 			Expiration: getDurationEnv("JWT_EXPIRATION", 24*time.Hour),
+		},
+		Email: EmailConfig{
+			Provider:     getEnv("EMAIL_PROVIDER", "smtp"),
+			FromName:     getEnv("EMAIL_FROM_NAME", "Notification System"),
+			FromEmail:    getEnv("EMAIL_FROM_ADDRESS", "noreply@notification.dev"),
+			SMTPHost:     getEnv("SMTP_HOST", "localhost"),
+			SMTPPort:     getIntEnv("SMTP_PORT", 1025),
+			SMTPUsername: getEnv("SMTP_USERNAME", ""),
+			SMTPPassword: getEnv("SMTP_PASSWORD", ""),
+			AWSRegion:    getEnv("AWS_REGION", "us-east-1"),
+			AWSKey:       getEnv("AWS_ACCESS_KEY_ID", ""),
+			AWSSecret:    getEnv("AWS_SECRET_ACCESS_KEY", ""),
+		},
+		SMS: SMSConfig{
+			Provider:    getEnv("SMS_PROVIDER", "twilio"),
+			FromNumber:  getEnv("SMS_FROM_NUMBER", "+15550000000"),
+			TwilioSID:   getEnv("TWILIO_ACCOUNT_SID", ""),
+			TwilioToken: getEnv("TWILIO_AUTH_TOKEN", ""),
 		},
 	}
 }

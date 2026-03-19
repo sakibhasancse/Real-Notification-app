@@ -17,7 +17,7 @@ services:
       context: ..
       dockerfile: api-service/Dockerfile
     ports:
-      - "18080:8080"
+      - "8085:8080"
     environment:
       SERVER_PORT: "8080"
       DB_HOST: postgres
@@ -37,13 +37,38 @@ services:
     networks:
       - notification-net
 
+  admin-api:
+    build:
+      context: ..
+      dockerfile: admin-api/Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      ADMIN_SERVER_PORT: "8082"
+      SERVER_PORT: "8082"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: notification
+      DB_PASSWORD: notification
+      DB_NAME: notification_db
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
+      JWT_SECRET: notification-system-secret-key
+      LOG_FORMAT: json
+    depends_on:
+      - postgres
+    restart: on-failure
+    networks:
+      - notification-net
+
   worker-service:
     build:
       context: ..
       dockerfile: worker-service/Dockerfile
     ports:
-      - "19090:9090"
+      - "8090:9090"
     environment:
+      SERVER_PORT: "9090"
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USER: notification
@@ -68,10 +93,11 @@ services:
       context: ..
       dockerfile: websocket-gateway/Dockerfile
     ports:
-      - "18083:8083"
+      - "8081:8081"
     environment:
-      SERVER_PORT: "8083"
+      SERVER_PORT: "8081"
       REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
       JWT_SECRET: notification-system-secret-key
       LOG_FORMAT: json
     restart: on-failure
@@ -83,15 +109,11 @@ services:
       context: ..
       dockerfile: email-service/Dockerfile
     ports:
-      - "15051:50051"
-      - "19091:9091"
+      - "50051:50051"
     environment:
-      DB_HOST: postgres
-      DB_PORT: "5432"
-      DB_USER: notification
-      DB_PASSWORD: notification
-      DB_NAME: notification_db
       GRPC_PORT: "50051"
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
       LOG_FORMAT: json
     restart: on-failure
     networks:
@@ -102,10 +124,11 @@ services:
       context: ..
       dockerfile: sms-service/Dockerfile
     ports:
-      - "15052:50052"
-      - "19095:9092"
+      - "50052:50052"
     environment:
       GRPC_PORT: "50052"
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
       LOG_FORMAT: json
     restart: on-failure
     networks:
@@ -116,11 +139,11 @@ services:
       context: ..
       dockerfile: push-service/Dockerfile
     ports:
-      - "15053:50053"
-      - "19093:9093"
+      - "50053:50053"
     environment:
-      REDIS_ADDR: redis:6379
       GRPC_PORT: "50053"
+      REDIS_ADDR: redis:6379
+      KAFKA_BROKERS: kafka:29092
       LOG_FORMAT: json
     restart: on-failure
     networks:

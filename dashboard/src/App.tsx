@@ -1,0 +1,50 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+
+import { AuthProvider } from './contexts/AuthContext';
+import { TenantProvider } from './contexts/TenantContext';
+import { ProtectedRoute } from './components/ProtectedRoute';
+
+import { AuthLayout } from './layouts/AuthLayout';
+import { Login } from './pages/auth/Login';
+import { Signup } from './pages/auth/Signup';
+
+import { DashboardLayout } from './layouts/DashboardLayout';
+import { DashboardHome } from './pages/DashboardHome';
+import { SendForm } from './pages/SendForm';
+import { Templates } from './pages/Templates';
+import { Accounts } from './pages/Accounts';
+import { ApiKeys } from './pages/ApiKeys';
+import { Settings as SettingsPage } from './pages/Settings';
+import { UserManagement } from './pages/UserManagement';
+import { Documentation } from './pages/Documentation';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <TenantProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public Auth Routes */}
+            <Route element={<AuthLayout />}>
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+            </Route>
+
+            {/* Protected Dashboard Routes */}
+            <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+              <Route path="/" element={<DashboardHome />} />
+              <Route path="/send" element={<SendForm />} />
+              <Route path="/templates" element={<Templates />} />
+              <Route path="/tenants" element={<Accounts />} />
+              <Route path="/apikeys" element={<ApiKeys />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/users" element={<UserManagement />} />
+              <Route path="/docs" element={<Documentation />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </BrowserRouter>
+      </TenantProvider>
+    </AuthProvider>
+  );
+}

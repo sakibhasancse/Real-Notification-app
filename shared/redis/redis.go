@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -84,4 +85,47 @@ func (c *Client) PublishNotification(ctx context.Context, channel, message strin
 // Subscribe subscribes to a Redis pub/sub channel.
 func (c *Client) Subscribe(ctx context.Context, channels ...string) *redis.PubSub {
 	return c.RDB.Subscribe(ctx, channels...)
+}
+
+// RecordSpan records a trace span to Redis.
+func (c *Client) RecordSpan(ctx context.Context, span interface{}) error {
+	// Accept interface{} so we can import models without a circular dependency if this file moves,
+	// however since it's just JSON, we can marshal it directly.
+	spanJSON, err := json.Marshal(span)
+	if err != nil {
+		return err
+	}
+	
+	// Fast-track extraction via map since it's already an interface or struct.
+	var spanMap map[string]interface{}
+	json.Unmarshal(spanJSON, &spanMap)
+	traceID := spanMap["trace_id"].(string)
+
+	key := fmt.Sprintf("trace:%s", traceID)
+	pipe := c.RDB.Pipeline()
+	pipe.RPush(ctx, key, spanJSON)
+	pipe.Expire(ctx, key, 24*time.Hour) // Keep traces for 24 hours
+	
+	// Add to recent traces sorted sent for UI listing
+	pipe.ZAdd(ctx, "recent_traces", redis.Z{
+		Score:  float64(time.Now().UnixNano() / int64(time.Millisecond)),
+		Member: traceID,
+	})
+	// keep only the last 100 traces
+	pipe.ZRemRangeByRank(ctx, "recent_traces", 0, -101)
+	
+	_, err = pipe.Exec(ctx)
+	return err
+}
+
+// GetTrace retrieves a trace by ID.
+func (c *Client) GetTrace(ctx context.Context, traceID string) ([]string, error) {
+	key := fmt.Sprintf("trace:%s", traceID)
+	return c.RDB.LRange(ctx, key, 0, -1).Result()
+}
+
+// GetRecentTraces retrieves recent trace IDs.
+func (c *Client) GetRecentTraces(ctx context.Context, limit int64) ([]string, error) {
+	// We want the most recent traces, so ZREVRANGE
+	return c.RDB.ZRevRange(ctx, "recent_traces", 0, limit-1).Result()
 }

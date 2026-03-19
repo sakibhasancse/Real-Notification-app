@@ -1,12 +1,13 @@
-go 1.23
+go 1.24.0
 
 use (
-	./shared
-	./proto
+	./admin-api
 	./api-service
-	./worker-service
-	./websocket-gateway
 	./email-service
-	./sms-service
+	./proto
 	./push-service
+	./shared
+	./sms-service
+	./websocket-gateway
+	./worker-service
 )
