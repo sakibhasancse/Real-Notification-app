@@ -23,8 +23,8 @@ import (
 )
 
 const (
-	// Redis pub/sub channel pattern for WebSocket delivery
-	redisPushChannelPrefix = "ws:user:"
+	// Redis pub/sub channel for live delivery via WebSocket gateway
+	websocketPushChannel = "push-notifications"
 )
 
 // PushMessage is the shape published to Redis for WebSocket gateway.
@@ -227,11 +227,10 @@ func (p *Processor) publishToRedisForWebSocket(ctx context.Context, event kafka.
 		p.log.Error().Err(err).Msg("failed to marshal push message")
 		return
 	}
-	channel := redisPushChannelPrefix + event.UserID
-	if err := p.redis.RDB.Publish(ctx, channel, string(data)).Err(); err != nil {
-		p.log.Error().Err(err).Str("redis_channel", channel).Msg("failed to publish to Redis pub/sub")
+	if err := p.redis.PublishNotification(ctx, websocketPushChannel, string(data)); err != nil {
+		p.log.Error().Err(err).Str("redis_channel", websocketPushChannel).Msg("failed to publish to Redis pub/sub")
 	} else {
-		p.log.Debug().Str("redis_channel", channel).Str("notification_id", event.ID).Msg("published to Redis pub/sub")
+		p.log.Debug().Str("redis_channel", websocketPushChannel).Str("notification_id", event.ID).Msg("published to Redis pub/sub")
 	}
 }
 

@@ -39,7 +39,12 @@ func main() {
 	defer redisClient.Close()
 
 	// Initialize Kafka consumer and producer (for DLQ)
-	consumer := kafka.NewConsumer(cfg.Kafka, log)
+	topics := []string{
+		cfg.Kafka.NotifyTopic,
+		cfg.Kafka.WebSocketTopic,
+		cfg.Kafka.InAppTopic,
+	}
+	consumer := kafka.NewMultiTopicConsumer(cfg.Kafka, topics, cfg.Kafka.ConsumerGroup, log)
 	defer consumer.Close()
 
 	producer := kafka.NewProducer(cfg.Kafka, log)

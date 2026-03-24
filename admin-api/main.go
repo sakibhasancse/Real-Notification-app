@@ -90,6 +90,7 @@ func main() {
 	api.Get("/accounts/:id/applications", h.ListApplications)
 
 	api.Post("/applications/:id/api-keys", h.CreateAPIKey)
+	api.Get("/applications/:id/api-keys", h.ListAPIKeys)
 	api.Delete("/api-keys/:id", h.RevokeAPIKey)
 
 	api.Post("/templates", h.CreateTemplate)

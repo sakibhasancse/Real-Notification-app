@@ -1,251 +1,190 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
-  Server, Database, Activity, Wifi, WifiOff, Copy, CheckCircle2,
-  Globe, Shield, Zap, RefreshCw,
+  Palette, Globe, Shield, Save, 
+  CreditCard, Bell, 
 } from 'lucide-react';
-import { ADMIN_API_BASE, API_BASE, WS_URL, DEMO_API_KEY, checkHealth } from '../lib/api';
-import { cn } from '../lib/utils';
-
-interface ServiceStatus {
-  name: string;
-  url: string;
-  healthUrl: string;
-  ok: boolean | null;
-  latencyMs: number | null;
-  icon: React.ReactNode;
-  color: string;
-}
-
-const SERVICES: Omit<ServiceStatus, 'ok' | 'latencyMs'>[] = [
-  {
-    name: 'Admin API',
-    url: ADMIN_API_BASE,
-    healthUrl: 'http://localhost:8082/health',
-    icon: <Shield className="w-5 h-5" />,
-    color: 'text-blue-400',
-  },
-  {
-    name: 'API Service',
-    url: API_BASE,
-    healthUrl: 'http://localhost:8085/health',
-    icon: <Globe className="w-5 h-5" />,
-    color: 'text-purple-400',
-  },
-  {
-    name: 'WebSocket Gateway',
-    url: WS_URL,
-    healthUrl: 'http://localhost:8081/health',
-    icon: <Zap className="w-5 h-5" />,
-    color: 'text-amber-400',
-  },
-];
-
-function CopyButton({ text, label }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-  return (
-    <button
-      onClick={copy}
-      className={cn(
-        'flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors border',
-        copied
-          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-          : 'bg-slate-800 text-slate-400 hover:text-slate-200 border-slate-700 hover:bg-slate-700',
-      )}
-    >
-      {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-      {copied ? 'Copied' : (label ?? 'Copy')}
-    </button>
-  );
-}
+import { useTenant } from '../contexts/TenantContext';
 
 export function Settings() {
-  const [services, setServices] = useState<ServiceStatus[]>(
-    SERVICES.map((s) => ({ ...s, ok: null, latencyMs: null })),
-  );
-  const [checking, setChecking] = useState(false);
+  const { currentTenant } = useTenant();
+  const [saving, setSaving] = useState(false);
 
-  const checkAll = async () => {
-    setChecking(true);
-    const results = await Promise.all(
-      SERVICES.map(async (s) => {
-        const { ok, latencyMs } = await checkHealth(s.healthUrl);
-        return { ...s, ok, latencyMs };
-      }),
-    );
-    setServices(results);
-    setChecking(false);
+  // Form states (mocked for now)
+  const [branding, setBranding] = useState({
+    primaryColor: '#3b82f6',
+    logoUrl: '',
+    fontFamily: 'Inter',
+  });
+
+  const [notifications, setNotifications] = useState({
+    webhookUrl: '',
+    senderEmail: 'notifications@yourdomain.com',
+    senderName: currentTenant?.name || 'NotifySaaS',
+  });
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    // Simulate API call
+    await new Promise(r => setTimeout(r, 1000));
+    setSaving(false);
   };
 
-  useEffect(() => { checkAll(); }, []);
+  if (!currentTenant) return null;
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-4xl">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
-          Settings
-        </h1>
-        <p className="text-slate-400 mt-1">System configuration and health status</p>
+      <div className="flex justify-between items-end">
+        <div>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+            Settings
+          </h1>
+          <p className="text-slate-400 mt-1">Configure {currentTenant.name} workspace details</p>
+        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-xl transition-all shadow-lg shadow-blue-500/20 disabled:opacity-50"
+        >
+          {saving ? (
+            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+          ) : (
+            <Save className="w-5 h-5" />
+          )}
+          {saving ? 'Saving...' : 'Save Changes'}
+        </button>
       </div>
 
-      {/* Service Health */}
-      <section className="glass-card p-6 space-y-4">
-        <div className="flex justify-between items-center">
-          <div className="flex items-center gap-2">
-            <Activity className="w-5 h-5 text-slate-400" />
-            <h2 className="text-lg font-semibold text-slate-200">Service Health</h2>
-          </div>
-          <button
-            onClick={checkAll}
-            disabled={checking}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-slate-400 hover:text-slate-200 hover:bg-slate-700 rounded-lg transition-colors border border-slate-700"
-          >
-            <RefreshCw className={cn('w-4 h-4', checking && 'animate-spin')} />
-            {checking ? 'Checking…' : 'Refresh'}
-          </button>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left Column - Navigation */}
+        <div className="lg:col-span-1 space-y-1">
+          <SettingsNavLink active icon={<Palette />} label="Branding & Design" />
+          <SettingsNavLink icon={<Globe />} label="Domain & Emails" />
+          <SettingsNavLink icon={<Bell />} label="Webhooks & Events" />
+          <SettingsNavLink icon={<Shield />} label="Security & Access" />
+          <SettingsNavLink icon={<CreditCard />} label="Billing & Plan" />
         </div>
 
-        <div className="grid gap-3">
-          {services.map((svc) => (
-            <div
-              key={svc.name}
-              className="flex items-center justify-between bg-slate-900/60 border border-slate-700/50 rounded-xl px-4 py-3"
-            >
-              <div className="flex items-center gap-3">
-                <div className={cn('p-2 rounded-lg bg-slate-800', svc.color)}>{svc.icon}</div>
-                <div>
-                  <p className="text-sm font-medium text-slate-200">{svc.name}</p>
-                  <p className="text-xs font-mono text-slate-500">{svc.healthUrl}</p>
+        {/* Right Column - Forms */}
+        <div className="lg:col-span-2 space-y-6">
+          {/* Branding Section */}
+          <section className="glass-card p-6 space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-200">Branding & Design</h2>
+              <p className="text-sm text-slate-500">Customize how your notifications look to your users.</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-400">Primary Color</label>
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    value={branding.primaryColor}
+                    onChange={(e) => setBranding({ ...branding, primaryColor: e.target.value })}
+                    className="w-10 h-10 rounded-lg border-none bg-transparent cursor-pointer"
+                  />
+                  <input
+                    type="text"
+                    value={branding.primaryColor}
+                    onChange={(e) => setBranding({ ...branding, primaryColor: e.target.value })}
+                    className="flex-1 bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono"
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                {svc.latencyMs !== null && (
-                  <span className="text-xs text-slate-500 font-mono">{svc.latencyMs}ms</span>
-                )}
-                <div
-                  className={cn(
-                    'flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border',
-                    svc.ok === null
-                      ? 'bg-slate-700/40 text-slate-500 border-slate-700/30'
-                      : svc.ok
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20',
-                  )}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-400">Font Family</label>
+                <select
+                  value={branding.fontFamily}
+                  onChange={(e) => setBranding({ ...branding, fontFamily: e.target.value })}
+                  className="w-full bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300"
                 >
-                  {svc.ok === null ? (
-                    <>
-                      <div className="w-2 h-2 rounded-full bg-slate-600 animate-pulse" />
-                      Checking
-                    </>
-                  ) : svc.ok ? (
-                    <>
-                      <Wifi className="w-3 h-3" /> Online
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="w-3 h-3" /> Offline
-                    </>
-                  )}
-                </div>
+                  <option>Inter</option>
+                  <option>Roboto</option>
+                  <option>System UI</option>
+                  <option>Monospace</option>
+                </select>
               </div>
             </div>
-          ))}
-        </div>
-      </section>
 
-      {/* API Endpoints */}
-      <section className="glass-card p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Server className="w-5 h-5 text-slate-400" />
-          <h2 className="text-lg font-semibold text-slate-200">API Endpoints</h2>
-        </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-400">Workspace Logo URL</label>
+              <input
+                type="text"
+                placeholder="https://example.com/logo.png"
+                value={branding.logoUrl}
+                onChange={(e) => setBranding({ ...branding, logoUrl: e.target.value })}
+                className="w-full bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300"
+              />
+            </div>
+          </section>
 
-        <div className="space-y-3">
-          {[
-            { label: 'Admin API Base URL', value: ADMIN_API_BASE },
-            { label: 'API Service Base URL', value: API_BASE },
-            { label: 'WebSocket URL', value: WS_URL },
-          ].map(({ label, value }) => (
-            <div key={label}>
-              <label className="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-1.5">
-                {label}
-              </label>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono">
-                  {value}
-                </code>
-                <CopyButton text={value} />
+          {/* Email Settings */}
+          <section className="glass-card p-6 space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-200">Sender Information</h2>
+              <p className="text-sm text-slate-500">The name and email address your users will see.</p>
+            </div>
+
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-400">Default Sender Name</label>
+                <input
+                  type="text"
+                  value={notifications.senderName}
+                  onChange={(e) => setNotifications({ ...notifications, senderName: e.target.value })}
+                  className="w-full bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300"
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-400">Default Reply-To Email</label>
+                <input
+                  type="email"
+                  value={notifications.senderEmail}
+                  onChange={(e) => setNotifications({ ...notifications, senderEmail: e.target.value })}
+                  className="w-full bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300"
+                />
               </div>
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Default Test Credentials */}
-      <section className="glass-card p-6 space-y-4">
-        <div className="flex items-center gap-2">
-          <Shield className="w-5 h-5 text-slate-400" />
-          <h2 className="text-lg font-semibold text-slate-200">Test Credentials</h2>
-        </div>
-
-        <p className="text-sm text-slate-500">
-          These seed credentials are used in development only. The API key below is pre-seeded in the database.
-        </p>
-
-        <div className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-1.5">
-              Dev API Key
-            </label>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono">
-                {DEMO_API_KEY}
-              </code>
-              <CopyButton text={DEMO_API_KEY} />
+          </section>
+          
+          {/* Webhooks Section */}
+          <section className="glass-card p-6 space-y-6">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-200">Webhooks</h2>
+              <p className="text-sm text-slate-500">Receive real-time events when message status changes.</p>
             </div>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-500 uppercase tracking-wider mb-1.5">
-              Seed User ID
-            </label>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono">
-                a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11
-              </code>
-              <CopyButton text="a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11" />
-            </div>
-          </div>
-        </div>
-      </section>
 
-      {/* About */}
-      <section className="glass-card p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <Database className="w-5 h-5 text-slate-400" />
-          <h2 className="text-lg font-semibold text-slate-200">About</h2>
-        </div>
-        <div className="grid grid-cols-2 gap-3 text-sm">
-          {[
-            ['Platform', 'NotifySaaS Dashboard'],
-            ['Version', '1.0.0'],
-            ['Backend', 'Go + Fiber + Kafka + PostgreSQL + Redis'],
-            ['Frontend', 'React + Vite + TypeScript + Tailwind CSS'],
-            ['Channels', 'Email · SMS · Push · WebSocket · In-App'],
-            ['Architecture', 'Microservices with distributed tracing'],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <p className="text-slate-500 text-xs uppercase tracking-wider mb-0.5">{k}</p>
-              <p className="text-slate-300">{v}</p>
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-400">Webhook URL</label>
+              <input
+                type="text"
+                placeholder="https://your-api.com/webhooks/notify"
+                value={notifications.webhookUrl}
+                onChange={(e) => setNotifications({ ...notifications, webhookUrl: e.target.value })}
+                className="w-full bg-slate-900/60 border border-slate-700/50 rounded-lg px-3 py-2 text-sm text-slate-300 font-mono"
+              />
             </div>
-          ))}
+          </section>
         </div>
-      </section>
+      </div>
     </div>
+  );
+}
+
+function SettingsNavLink({ icon, label, active = false }: { icon: React.ReactNode; label: string; active?: boolean }) {
+  return (
+    <button
+      className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${
+        active 
+          ? 'bg-blue-600/10 text-blue-400 border border-blue-600/20' 
+          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 border border-transparent'
+      }`}
+    >
+      <span className={active ? 'text-blue-500' : 'text-slate-500'}>{icon}</span>
+      {label}
+    </button>
   );
 }

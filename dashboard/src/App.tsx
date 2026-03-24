@@ -13,8 +13,11 @@ import { DashboardHome } from './pages/DashboardHome';
 import { SendForm } from './pages/SendForm';
 import { Templates } from './pages/Templates';
 import { Accounts } from './pages/Accounts';
+import { AdminTenants } from './pages/AdminTenants'; // New
 import { ApiKeys } from './pages/ApiKeys';
 import { Settings as SettingsPage } from './pages/Settings';
+import { SystemStatus } from './pages/SystemStatus'; // New
+import { NotificationLogs } from './pages/NotificationLogs'; // New
 import { UserManagement } from './pages/UserManagement';
 import { Documentation } from './pages/Documentation';
 import { Providers } from './pages/Providers';
@@ -37,13 +40,16 @@ export default function App() {
               <Route path="/" element={<DashboardHome />} />
               <Route path="/send" element={<SendForm />} />
               <Route path="/templates" element={<Templates />} />
-              <Route path="/tenants" element={<Accounts />} />
+              <Route path="/applications" element={<Accounts />} /> {/* For Tenants */}
+              <Route path="/tenants" element={<AdminTenants />} />     {/* For Admins */}
               <Route path="/apikeys" element={<ApiKeys />} />
               <Route path="/settings" element={<SettingsPage />} />
+              <Route path="/system-status" element={<SystemStatus />} />
               <Route path="/users" element={<UserManagement />} />
               <Route path="/docs" element={<Documentation />} />
               <Route path="/providers" element={<Providers />} />
               <Route path="/providers/:id" element={<ProviderDetail />} />
+              <Route path="/logs" element={<NotificationLogs />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

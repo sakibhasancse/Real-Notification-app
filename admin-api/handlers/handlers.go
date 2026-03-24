@@ -239,6 +239,41 @@ func (h *Handler) RevokeAPIKey(c *fiber.Ctx) error {
 	return c.SendStatus(204)
 }
 
+// ListAPIKeys GET /admin/v1/applications/:id/api-keys
+func (h *Handler) ListAPIKeys(c *fiber.Ctx) error {
+	appID := c.Params("id")
+	accountID := c.Locals("account_id")
+	role := c.Locals("role")
+
+	var appAccountID string
+	err := h.db.QueryRow(c.Context(), `SELECT account_id FROM applications WHERE id = $1`, appID).Scan(&appAccountID)
+	if err != nil {
+		return c.Status(404).JSON(models.ErrorResponse{Error: "application not found", Code: 404})
+	}
+
+	if role != "ADMIN" && (accountID == nil || accountID.(string) != appAccountID) {
+		return c.Status(403).JSON(models.ErrorResponse{Error: "forbidden", Code: 403})
+	}
+
+	rows, err := h.db.Query(c.Context(), `SELECT id, application_id, account_id, name, key_prefix, revoked, last_used_at, expires_at, created_at FROM api_keys WHERE application_id = $1 ORDER BY created_at DESC`, appID)
+	if err != nil {
+		h.log.Error().Err(err).Str("app_id", appID).Msg("failed to list api keys")
+		return c.Status(500).JSON(models.ErrorResponse{Error: "db error", Code: 500})
+	}
+	defer rows.Close()
+
+	keys := []models.APIKey{}
+	for rows.Next() {
+		var k models.APIKey
+		rows.Scan(&k.ID, &k.ApplicationID, &k.AccountID, &k.Name, &k.KeyPrefix, &k.Revoked, &k.LastUsedAt, &k.ExpiresAt, &k.CreatedAt)
+		keys = append(keys, k)
+	}
+	if keys == nil {
+		keys = []models.APIKey{}
+	}
+	return c.JSON(keys)
+}
+
 func generateAPIKey(prefix string) (raw, hash, keyPrefix string, err error) {
 	b := make([]byte, 32)
 	rand.Read(b)

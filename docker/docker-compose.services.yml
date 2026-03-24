@@ -29,10 +29,10 @@ services:
       KAFKA_BROKERS: kafka:29092
       JWT_SECRET: notification-system-secret-key
       LOG_FORMAT: json
-    depends_on:
-      - email-service
-      - sms-service
-      - push-service
+    # depends_on:
+    #   - email-service
+    #   - sms-service
+    #   - push-service
     restart: on-failure
     networks:
       - notification-net
@@ -55,8 +55,8 @@ services:
       KAFKA_BROKERS: kafka:29092
       JWT_SECRET: notification-system-secret-key
       LOG_FORMAT: json
-    depends_on:
-      - postgres
+    # depends_on:
+    #   - postgres
     restart: on-failure
     networks:
       - notification-net
@@ -80,10 +80,10 @@ services:
       GRPC_SMS_ADDR: sms-service:50052
       GRPC_PUSH_ADDR: push-service:50053
       LOG_FORMAT: json
-    depends_on:
-      - email-service
-      - sms-service
-      - push-service
+    # depends_on:
+    #   - email-service
+    #   - sms-service
+    #   - push-service
     restart: on-failure
     networks:
       - notification-net

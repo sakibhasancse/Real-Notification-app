@@ -128,6 +128,7 @@ async function adminFetch<T>(path: string, init?: RequestInit): Promise<T> {
   });
   
   if (res.status === 401) {
+    console.warn('Unauthorized request to:', url, 'clearing session.');
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     if (window.location.pathname !== '/login') {
@@ -236,6 +237,9 @@ export const createAPIKey = (
 
 export const revokeAPIKey = (keyId: string): Promise<void> =>
   adminFetch(`/api-keys/${keyId}`, { method: 'DELETE' });
+
+export const listAPIKeys = (applicationId: string): Promise<APIKey[]> =>
+  adminFetch(`/applications/${applicationId}/api-keys`);
 
 // ─── Templates ────────────────────────────────────────────────────────────────
 

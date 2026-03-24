@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import {
   fetchNotifications, fetchNotificationDetail, retryNotification,
@@ -13,7 +13,6 @@ import { cn } from '../lib/utils';
 import { StatusBadge } from '../components/StatusBadge';
 import { Pagination } from '../components/Pagination';
 import { useTenant } from '../contexts/TenantContext';
-import { RealtimePanel } from '../components/RealtimePanel';
 
 const STATUSES = ['all', 'pending', 'processing', 'sent', 'delivered', 'failed'];
 
@@ -101,7 +100,9 @@ export function DashboardHome() {
     <div className="space-y-6">
       <div className="flex justify-between items-end">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">Overview</h1>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+            {currentTenant ? `${currentTenant.name} Overview` : 'System Overview'}
+          </h1>
           <p className="text-slate-400 mt-1">Platform delivery metrics and performance</p>
         </div>
         <button onClick={loadData} className="p-2 hover:bg-slate-800 rounded-lg transition-colors text-slate-400 flex items-center gap-2 text-sm">
@@ -302,21 +303,43 @@ export function DashboardHome() {
         </div>
       )}
 
-      {/* Live Feed specifically for the Home Page */}
-      <RealtimePanel />
+      {/* Page Content */}
     </div>
   );
 }
 
 function StatCard({ title, value, icon, color }: { title: string; value: string | number; icon: React.ReactNode; color: string }) {
+  const getGradient = () => {
+    if (color.includes('blue')) return 'from-blue-600/10 to-blue-500/5 border-blue-500/20';
+    if (color.includes('emerald')) return 'from-emerald-600/10 to-emerald-500/5 border-emerald-500/20';
+    if (color.includes('rose')) return 'from-rose-600/10 to-rose-500/5 border-rose-500/20';
+    if (color.includes('purple')) return 'from-purple-600/10 to-purple-500/5 border-purple-500/20';
+    return 'from-slate-700/10 to-slate-800/5 border-slate-700/20';
+  };
+
+  const getIconBg = () => {
+    if (color.includes('blue')) return 'bg-blue-500/20 text-blue-400';
+    if (color.includes('emerald')) return 'bg-emerald-500/20 text-emerald-400';
+    if (color.includes('rose')) return 'bg-rose-500/20 text-rose-400';
+    if (color.includes('purple')) return 'bg-purple-500/20 text-purple-400';
+    return 'bg-slate-700/20 text-slate-400';
+  };
+
   return (
-    <div className="glass-card p-6 flex flex-col relative overflow-hidden group">
-      <div className="flex justify-between items-start z-10">
-        <p className="text-sm font-medium text-slate-400">{title}</p>
-        <div className={cn('p-2 rounded-lg bg-slate-800/80 border border-slate-700/50', color)}>{icon}</div>
+    <div className={cn("glass-card p-5 bg-gradient-to-br transition-all hover:translate-y-[-2px] hover:shadow-xl", getGradient())}>
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1">{title}</p>
+          <p className="text-3xl font-black text-white tracking-tight">{value}</p>
+        </div>
+        <div className={cn("p-2.5 rounded-xl shadow-inner border border-white/5", getIconBg())}>
+          {React.cloneElement(icon as React.ReactElement, { className: 'w-5 h-5' })}
+        </div>
       </div>
-      <p className="text-3xl font-bold text-white mt-4 z-10">{value}</p>
-      <div className={cn('absolute -bottom-6 -right-6 w-24 h-24 rounded-full blur-2xl opacity-10 group-hover:opacity-20 transition-opacity', color.replace('text-', 'bg-'))} />
+      <div className="mt-4 flex items-center gap-1.5">
+         <div className={cn("w-1.5 h-1.5 rounded-full animate-pulse", color.replace('text-', 'bg-'))} />
+         <span className="text-[10px] font-medium text-slate-500 uppercase tracking-tighter">Live Monitor</span>
+      </div>
     </div>
   );
 }

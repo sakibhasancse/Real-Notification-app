@@ -14,25 +14,31 @@ export function DashboardLayout() {
   const { user, logout } = useAuth();
   const { currentTenant, tenants, setCurrentTenant } = useTenant();
 
-  const links = [
-    { to: '/', label: 'Overview', icon: <LayoutDashboard className="w-5 h-5" />, role: 'all' },
-    { to: '/send', label: 'Send Test', icon: <Send className="w-5 h-5" />, role: 'all' },
-    { to: '/templates', label: 'Templates', icon: <BookOpen className="w-5 h-5" />, role: 'all' },
-    { to: '/tenants', label: 'Applications', icon: <Users className="w-5 h-5" />, role: 'all' },
-    { to: '/apikeys', label: 'API Keys', icon: <Key className="w-5 h-5" />, role: 'all' },
-    { to: '/providers', label: 'Providers', icon: <Plug className="w-5 h-5" />, role: 'all' },
-    { to: '/users', label: 'Users', icon: <Users className="w-5 h-5" />, role: 'ADMIN' },
-    { to: '/settings', label: 'Settings', icon: <Settings className="w-5 h-5" />, role: 'all' },
-    { to: '/docs', label: 'Documentation', icon: <BookOpen className="w-5 h-5" />, role: 'all' },
+  const adminLinks = [
+    { to: '/', label: 'System Overview', icon: <LayoutDashboard className="w-5 h-5" /> },
+    { to: '/tenants', label: 'Organizations', icon: <Users className="w-5 h-5" /> },
+    { to: '/providers', label: 'Global Providers', icon: <Plug className="w-5 h-5" /> },
+    { to: '/users', label: 'Global Users', icon: <Users className="w-5 h-5" /> },
+    { to: '/system-status', label: 'System Status', icon: <Settings className="w-5 h-5" /> },
   ];
 
-  const filteredLinks = links.filter(link => {
-    if (link.role === 'all') return true;
-    return link.role === user?.role;
-  });
+  const tenantLinks = [
+    { to: '/', label: 'Overview', icon: <LayoutDashboard className="w-5 h-5" /> },
+    { to: '/applications', label: 'Applications', icon: <Users className="w-5 h-5" /> },
+    { to: '/templates', label: 'Templates', icon: <BookOpen className="w-5 h-5" /> },
+    { to: '/apikeys', label: 'API Keys', icon: <Key className="w-5 h-5" /> },
+    { to: '/providers', label: 'Providers', icon: <Plug className="w-5 h-5" /> },
+    { to: '/send', label: 'Send Test', icon: <Send className="w-5 h-5" /> },
+    { to: '/logs', label: 'Notification Logs', icon: <LayoutDashboard className="w-5 h-5" /> },
+    { to: '/settings', label: 'Settings', icon: <Settings className="w-5 h-5" /> },
+  ];
 
-  const mainLinks = filteredLinks.filter(l => l.role !== 'ADMIN');
-  const adminLinks = filteredLinks.filter(l => l.role === 'ADMIN');
+  const commonLinks = [
+    { to: '/docs', label: 'Documentation', icon: <BookOpen className="w-5 h-5" /> },
+  ];
+
+  const isAdmin = user?.role === 'ADMIN';
+  const sidebarLinks = isAdmin ? adminLinks : tenantLinks;
 
   const isActive = (to: string) =>
     to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
@@ -70,9 +76,11 @@ export function DashboardLayout() {
         </div>
 
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 px-2">Main</div>
+          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4 px-2">
+            {isAdmin ? 'System Admin' : 'Tenant Dashboard'}
+          </div>
 
-          {mainLinks.map((link) => (
+          {sidebarLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
@@ -96,35 +104,31 @@ export function DashboardLayout() {
             </Link>
           ))}
 
-          {adminLinks.length > 0 && (
-            <>
-              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-8 mb-4 px-2">Admin</div>
+          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-8 mb-4 px-2">Resources</div>
 
-              {adminLinks.map((link) => (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  onClick={closeMobileMenu}
-                  className={cn(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all group',
-                    isActive(link.to)
-                      ? 'bg-blue-500/10 text-blue-400'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'transition-colors',
-                      isActive(link.to) ? 'text-blue-500' : 'text-slate-500 group-hover:text-slate-400',
-                    )}
-                  >
-                    {link.icon}
-                  </span>
-                  {link.label}
-                </Link>
-              ))}
-            </>
-          )}
+          {commonLinks.map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              onClick={closeMobileMenu}
+              className={cn(
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all group',
+                isActive(link.to)
+                  ? 'bg-blue-500/10 text-blue-400'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50',
+              )}
+            >
+              <span
+                className={cn(
+                  'transition-colors',
+                  isActive(link.to) ? 'text-blue-500' : 'text-slate-500 group-hover:text-slate-400',
+                )}
+              >
+                {link.icon}
+              </span>
+              {link.label}
+            </Link>
+          ))}
         </nav>
 
         <div className="p-4 border-t border-slate-800">

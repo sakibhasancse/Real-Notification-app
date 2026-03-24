@@ -469,6 +469,7 @@ func (h *Handler) GenerateToken(c *fiber.Ctx) error {
 // ListInAppMessages handles GET /api/v1/inapp/messages
 func (h *Handler) ListInAppMessages(c *fiber.Ctx) error {
 	userID := c.Locals("user_id").(string)
+	h.log.Debug().Str("user_id", userID).Msg("fetching in-app messages")
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	pageSize, _ := strconv.Atoi(c.Query("page_size", "20"))
 	unreadOnly := c.Query("unread_only") == "true"
@@ -481,6 +482,22 @@ func (h *Handler) ListInAppMessages(c *fiber.Ctx) error {
 	}
 	offset := (page - 1) * pageSize
 
+	var globalCount int64
+	err := h.db.Pool.QueryRow(c.Context(), "SELECT COUNT(*) FROM inapp_messages").Scan(&globalCount)
+	if err != nil {
+		h.log.Error().Err(err).Msg("failed to count inapp_messages")
+	}
+	h.log.Debug().Int64("global_count", globalCount).Msg("total messages in DB according to api-service")
+
+	rows, _ := h.db.Pool.Query(c.Context(), "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'")
+	var tables []string
+	for rows.Next() {
+		var t string
+		rows.Scan(&t)
+		tables = append(tables, t)
+	}
+	h.log.Debug().Strs("tables", tables).Msg("tables visible to api-service")
+
 	query := `SELECT id, notification_id, user_id, title, message, priority, is_read, read_at, created_at FROM inapp_messages WHERE user_id = $1`
 	args := []interface{}{userID}
 	if unreadOnly {
@@ -489,7 +506,7 @@ func (h *Handler) ListInAppMessages(c *fiber.Ctx) error {
 	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)+1, len(args)+2)
 	args = append(args, pageSize, offset)
 
-	rows, err := h.db.Pool.Query(c.Context(), query, args...)
+	rows, err = h.db.Pool.Query(c.Context(), query, args...)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(models.ErrorResponse{Error: "failed to query messages", Code: 500})
 	}
@@ -498,9 +515,13 @@ func (h *Handler) ListInAppMessages(c *fiber.Ctx) error {
 	var messages []models.InAppMessage
 	for rows.Next() {
 		var m models.InAppMessage
-		rows.Scan(&m.ID, &m.NotificationID, &m.UserID, &m.Title, &m.Message, &m.Priority, &m.IsRead, &m.ReadAt, &m.CreatedAt)
+		if scanErr := rows.Scan(&m.ID, &m.NotificationID, &m.UserID, &m.Title, &m.Message, &m.Priority, &m.IsRead, &m.ReadAt, &m.CreatedAt); scanErr != nil {
+			h.log.Error().Err(scanErr).Msg("failed to scan inapp message")
+			continue
+		}
 		messages = append(messages, m)
 	}
+	h.log.Debug().Int("count", len(messages)).Str("user_id", userID).Msg("fetched in-app messages")
 
 	var total int64
 	h.db.Pool.QueryRow(c.Context(), `SELECT COUNT(*) FROM inapp_messages WHERE user_id = $1`, userID).Scan(&total)

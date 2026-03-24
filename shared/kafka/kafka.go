@@ -223,6 +223,23 @@ func NewConsumerForTopic(cfg config.KafkaConfig, topic, group string, log *logge
 	return &Consumer{reader: reader, logger: log, cfg: cfg}
 }
 
+// NewMultiTopicConsumer creates a new Kafka consumer for multiple topics.
+func NewMultiTopicConsumer(cfg config.KafkaConfig, topics []string, group string, log *logger.Logger) *Consumer {
+	reader := kafkago.NewReader(kafkago.ReaderConfig{
+		Brokers:        cfg.Brokers,
+		GroupTopics:    topics,
+		GroupID:        group,
+		MinBytes:       1,
+		MaxBytes:       10e6, // 10MB
+		MaxWait:        500 * time.Millisecond,
+		CommitInterval: time.Second,
+		StartOffset:    kafkago.LastOffset,
+	})
+
+	log.Info().Strs("brokers", cfg.Brokers).Strs("topics", topics).Str("group", group).Msg("kafka multi-topic consumer initialized")
+	return &Consumer{reader: reader, logger: log, cfg: cfg}
+}
+
 // Consume reads messages from Kafka and calls the handler for each.
 func (c *Consumer) Consume(ctx context.Context, handler func(context.Context, NotificationEvent) error) error {
 	c.logger.Info().Msg("starting kafka consumer loop")

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import {
-  listApplications, createAPIKey, revokeAPIKey,
+  listApplications, createAPIKey, revokeAPIKey, listAPIKeys,
 } from '../lib/api';
 import type { Application, APIKey, APIKeyWithRaw } from '../lib/api';
 import { Modal } from '../components/Modal';
@@ -41,7 +41,7 @@ export function ApiKeys() {
       const data = await listApplications(currentTenant.id);
       setApps(data ?? []);
       if (data?.length > 0 && !selectedApp) {
-        setSelectedApp(data[0]);
+        handleSelectApp(data[0]);
       }
     } catch (e: any) {
       setError(e.message);
@@ -52,10 +52,17 @@ export function ApiKeys() {
 
   useEffect(() => { loadApps(); }, [loadApps]);
 
-  const handleSelectApp = (app: Application) => {
+  const handleSelectApp = async (app: Application) => {
     setSelectedApp(app);
-    // Keys are tracked client‑side per session; a real backend would return them here.
-    if (!keys.length) setKeys([]);
+    setLoading(true);
+    try {
+      const data = await listAPIKeys(app.id);
+      setKeys(data ?? []);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreateKey = async () => {

@@ -342,39 +342,74 @@ export function Templates() {
         />
       </Modal>
 
-      {/* ── Preview Modal ── */}
       <Modal
         open={!!previewTarget}
         onClose={() => setPreviewTarget(null)}
         title={`Preview: ${previewTarget?.name ?? ''}`}
-        size="lg"
+        size="xl"
       >
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">
-              Variables (KEY=value per line)
-            </label>
-            <textarea
-              rows={3}
-              className="w-full bg-slate-900/60 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40 font-mono resize-none placeholder:text-slate-600"
-              placeholder={'name=John\ncompany=Acme'}
-              value={previewVars}
-              onChange={(e) => setPreviewVars(e.target.value)}
-            />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-1">
+          {/* Left: Variables Editor */}
+          <div className="space-y-4">
+            <div>
+              <div className="flex justify-between items-center mb-2">
+                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+                  Test Variables
+                </label>
+                <span className="text-[10px] text-slate-600 font-mono">KEY=value</span>
+              </div>
+              <textarea
+                rows={8}
+                className="w-full bg-slate-950 border border-slate-700/50 rounded-xl px-4 py-3 text-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 font-mono resize-none transition-all"
+                placeholder={'name=John Doe\ncompany=NotifySaaS\nplan=Enterprise'}
+                value={previewVars}
+                onChange={(e) => setPreviewVars(e.target.value)}
+              />
+            </div>
+            
+            <button
+              onClick={handleRunPreview}
+              className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold transition-all shadow-lg shadow-blue-500/20 flex items-center justify-center gap-2 group"
+            >
+              <Zap className="w-4 h-4 group-hover:fill-current transition-all" />
+              Render Preview
+            </button>
+            
+            <div className="p-4 bg-slate-800/30 border border-slate-700/30 rounded-xl">
+               <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 flex items-center gap-1.5">
+                  <Laptop className="w-3 h-3" /> Tip
+               </h4>
+               <p className="text-xs text-slate-400 leading-relaxed">
+                  Use Go template syntax like <code className="text-blue-400">{"{{.name}}"}</code> in your body to inject variables.
+               </p>
+            </div>
           </div>
-          <button
-            onClick={handleRunPreview}
-            className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-500 text-white rounded-lg transition-colors"
-          >
-            Render Preview
-          </button>
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1.5 uppercase tracking-wider">
-              Rendered Body
+
+          {/* Right: Rendered Output */}
+          <div className="flex flex-col h-full min-h-[400px]">
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
+              Live Preview
             </label>
-            <pre className="bg-slate-900 rounded-lg p-4 text-slate-300 text-sm whitespace-pre-wrap font-mono border border-slate-700/50 min-h-[100px]">
-              {previewRendered}
-            </pre>
+            <div className="flex-1 bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden flex flex-col shadow-inner">
+               <div className="px-4 py-2 border-b border-slate-800 bg-slate-800/30 flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-rose-500/50" />
+                  <div className="w-2 h-2 rounded-full bg-amber-500/50" />
+                  <div className="w-2 h-2 rounded-full bg-emerald-500/50" />
+                  <span className="ml-auto text-[10px] text-slate-500 font-mono uppercase tracking-tighter">
+                     {previewTarget?.channel} View
+                  </span>
+               </div>
+               <div className="flex-1 p-6 overflow-y-auto font-sans leading-relaxed text-slate-200">
+                  {previewRendered ? (
+                    <div dangerouslySetInnerHTML={{ __html: previewRendered.replace(/\n/g, '<br/>') }} />
+                  ) : (
+                    <div className="h-full flex flex-col items-center justify-center text-slate-600 italic gap-2 animate-pulse">
+                       <Eye className="w-8 h-8 opacity-20" />
+                       <p className="text-sm">Render your template to see it here</p>
+                    </div>
+                  )}
+               </div>
+            </div>
           </div>
         </div>
       </Modal>
