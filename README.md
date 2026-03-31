@@ -121,57 +121,6 @@ notification/
 └── README.md
 ```
 
-## 🗄️ Database Schema
-
-```sql
--- Users table
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    phone VARCHAR(20),
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- User notification preferences
-CREATE TABLE user_preferences (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    channel VARCHAR(20) NOT NULL,  -- 'email', 'sms', 'push'
-    enabled BOOLEAN DEFAULT true,
-    quiet_hours_start TIME,
-    quiet_hours_end TIME,
-    UNIQUE(user_id, channel)
-);
-
--- Notifications
-CREATE TABLE notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-    title VARCHAR(500) NOT NULL,
-    message TEXT NOT NULL,
-    priority VARCHAR(20) DEFAULT 'normal',
-    status VARCHAR(20) DEFAULT 'pending',
-    scheduled_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
--- Per-channel delivery tracking
-CREATE TABLE notification_channels (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    notification_id UUID REFERENCES notifications(id) ON DELETE CASCADE,
-    channel VARCHAR(20) NOT NULL,
-    status VARCHAR(20) DEFAULT 'pending',
-    attempts INT DEFAULT 0,
-    last_error TEXT,
-    sent_at TIMESTAMP WITH TIME ZONE,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-```
-
 ## 🚀 Quick Start
 
 ### Prerequisites
@@ -470,37 +419,3 @@ hey -n 1000 -c 50 \
   -d '{"user_id":"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11","title":"Load Test","message":"Testing","priority":"normal","channels":["email"]}' \
   http://localhost:18080/api/v1/notifications
 ```
-
-## 🔑 Key Design Decisions
-
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| HTTP Framework | Fiber v2 | High performance, Express-like API |
-| Logging | Zerolog | Zero-allocation structured JSON logging |
-| Message Queue | Kafka | Distributed, durable, partition-based scaling |
-| Database | PostgreSQL (pgxpool) | Native Go driver, connection pooling |
-| Cache/Pub-Sub | Redis | In-memory speed, pub/sub for WebSocket fan-out |
-| Inter-Service | gRPC | Type-safe, efficient binary protocol |
-| Metrics | Prometheus | Industry standard, pull-based |
-| Auth | JWT (HS256) | Stateless, scalable authentication |
-
-## 📈 Scalability Design
-
-- **Workers scale horizontally** — Kafka consumer groups auto-balance partitions
-- **Multiple WebSocket servers** — Redis pub/sub ensures all connected clients receive notifications regardless of which server they're connected to
-- **Connection pooling** — PostgreSQL (`pgxpool`) and Redis connection pools sized for throughput
-- **Async processing** — All notification delivery is asynchronous via Kafka
-- **Batch support** — Batch API endpoints and Kafka batch publishing for high throughput
-- **Rate limiting** — Token bucket rate limiter protects the API
-
-## 🛡️ Reliability
-
-- **Retry with exponential backoff** — Failed deliveries retry up to 3 times with 2x backoff
-- **Dead Letter Queue** — Failed messages after max retries are sent to a DLQ for investigation
-- **Graceful shutdown** — All services handle SIGINT/SIGTERM for clean shutdown
-- **Health checks** — Every service exposes `/health` endpoints
-- **Container restart policies** — Docker Compose uses `restart: on-failure`
-
-## 📄 License
-
-MIT
